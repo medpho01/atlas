@@ -323,7 +323,7 @@ export async function setTag(input: { dealId: number; label: string; on: boolean
 }
 
 export async function updateDeal(input: {
-  dealId: number; accountType?: string;
+  dealId: number; accountType?: string; company?: string; source?: string;
   value?: string; expectedClose?: string;
   contactName?: string; contactRole?: string; contactPhone?: string; contactEmail?: string;
   city?: string; website?: string;
@@ -334,9 +334,14 @@ export async function updateDeal(input: {
   const close = input.expectedClose && /^\d{4}-\d{2}-\d{2}$/.test(input.expectedClose)
     ? input.expectedClose : null;
   const accountType = await validType(input.accountType);
+  // A blank company name would leave the deal — and, through the sync trigger,
+  // its account — with no name at all, so an empty one keeps what is there.
+  const company = (input.company ?? '').trim();
   await query(`
     UPDATE atlas.sales_deal SET
       account_type   = $10,
+      company        = COALESCE(NULLIF(btrim($11), ''), company),
+      source         = NULLIF(btrim($12), ''),
       value_inr      = $2,
       expected_close = $3::date,
       contact_name   = NULLIF(btrim($4), ''),
@@ -349,7 +354,7 @@ export async function updateDeal(input: {
     WHERE id = $1
   `, [input.dealId, value, close, input.contactName ?? '', input.contactRole ?? '',
       input.contactPhone ?? '', input.contactEmail ?? '', input.city ?? '', input.website ?? '',
-      accountType]);
+      accountType, company, input.source ?? '']);
   audit(me.id, '/sales', 'edit-deal');
   revalidatePath('/sales');
   revalidatePath(`/sales/${input.dealId}`);

@@ -294,6 +294,13 @@ export function DealFields({ deal, canEdit, types }: {
   const [phone, setPhone] = useState(deal.contact_phone ?? '');
   const [email, setEmail] = useState(deal.contact_email ?? '');
   const [type, setType] = useState(deal.account_type ?? '');
+  // City and website were being read off the deal and written straight back,
+  // so updateDeal supported them but nothing could ever change them — a deal
+  // created with the wrong city kept it for good.
+  const [company, setCompany] = useState(deal.company ?? '');
+  const [source, setSource] = useState(deal.source ?? '');
+  const [city, setCity] = useState(deal.city ?? '');
+  const [website, setWebsite] = useState(deal.website ?? '');
   const [saved, setSaved] = useState(false);
   const [pending, start] = useTransition();
   if (!canEdit) return null;
@@ -304,7 +311,7 @@ export function DealFields({ deal, canEdit, types }: {
       await updateDeal({
         dealId: deal.deal_id, value: String(v).replace(/\D/g, ''), expectedClose: close,
         contactName: name, contactRole: role, contactPhone: phone, contactEmail: email,
-        city: deal.city ?? '', website: deal.website ?? '', accountType: type,
+        city, website, accountType: type, company, source,
       });
       setSaved(true); setTimeout(() => setSaved(false), 1600);
     });
@@ -313,6 +320,13 @@ export function DealFields({ deal, canEdit, types }: {
   return (
     <form onSubmit={save} className="rounded-xl border border-ink-200 bg-surface p-4 space-y-2.5">
       <div className="text-[10px] uppercase tracking-wide text-ink-400">Deal &amp; contact</div>
+      {/* The company name was fixed at creation, so a typo stuck for good.
+          Renaming here renames the account too — the sync trigger fires on
+          company — which is what you want: they are the same company. */}
+      <label className="block text-[11px] text-ink-500">Company
+        <input value={company} onChange={(e) => setCompany(e.target.value)}
+               className="mt-1 w-full text-[13px] font-semibold rounded-md border border-ink-200 bg-surface px-2.5 py-1.5" />
+      </label>
       <div className="grid grid-cols-2 gap-2">
         <label className="text-[11px] text-ink-500">Value ₹
           <input value={v} onChange={(e) => setV(e.target.value.replace(/\D/g, ''))}
@@ -330,6 +344,20 @@ export function DealFields({ deal, canEdit, types }: {
           {types.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
         </select>
       </label>
+      <div className="grid grid-cols-2 gap-2">
+        <label className="text-[11px] text-ink-500">City
+          <input value={city} onChange={(e) => setCity(e.target.value)} placeholder="Bangalore"
+                 className="mt-1 w-full text-[13px] rounded-md border border-ink-200 bg-surface px-2.5 py-1.5" />
+        </label>
+        <label className="text-[11px] text-ink-500">Source
+          <input value={source} onChange={(e) => setSource(e.target.value)} placeholder="Outbound Sales"
+                 className="mt-1 w-full text-[13px] rounded-md border border-ink-200 bg-surface px-2.5 py-1.5" />
+        </label>
+        <label className="text-[11px] text-ink-500">Website
+          <input value={website} onChange={(e) => setWebsite(e.target.value)} placeholder="example.com"
+                 className="mt-1 w-full text-[13px] rounded-md border border-ink-200 bg-surface px-2.5 py-1.5" />
+        </label>
+      </div>
       <label className="block text-[11px] text-ink-500">Contact
         <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ankit Mehrotra"
                className="mt-1 w-full text-[13px] rounded-md border border-ink-200 bg-surface px-2.5 py-1.5" />
@@ -382,5 +410,69 @@ export function Activity({ notes }: { notes: Note[] }) {
         </div>
       ))}
     </div>
+  );
+}
+
+/**
+ * Moving the deal through the open stages.
+ *
+ * The deal page showed the stage as a coloured chip and offered no way to
+ * change it: the only stage movement on the whole screen was Signed or Lost,
+ * so a deal could be won or buried but never simply advanced. You had to go
+ * back to the board to say a prospect had become a qualified connect, which
+ * is the one thing you are most likely to want to record right after logging
+ * the call that did it.
+ *
+ * Open stages only. Won and lost stay in CloseDeal because each has a
+ * question attached — which store this became, or why it died — and a
+ * one-click chip cannot ask either.
+ */
+export function StageControl({ deal, stages, canEdit }: {
+  deal: Deal; stages: Stage[]; canEdit: boolean;
+}) {
+  const [err, setErr] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+
+  const open = stages.filter((s) => s.outcome === 'open');
+  const current = deal.stage_label ?? deal.stage_key;
+
+  // Closed deals show the outcome as a label; reopening is deliberately not a
+  // chip, because it would undo a store link.
+  if (!canEdit || deal.stage_outcome !== 'open' || open.length === 0) {
+    return (
+      <span className="text-[12px] font-semibold px-3 py-1 rounded-md bg-brand-600 text-white">
+        {current}
+      </span>
+    );
+  }
+
+  const move = (key: string) => {
+    if (key === deal.stage_key) return;
+    setErr(null);
+    start(async () => {
+      const r = await moveDeal({ dealId: deal.deal_id, stageKey: key });
+      if (!r.ok) setErr(r.error ?? 'Could not move it');
+    });
+  };
+
+  return (
+    <span className="inline-flex items-center gap-1.5 flex-wrap">
+      <span className={`inline-flex rounded-lg border border-ink-200 bg-ink-50 p-0.5
+                        ${pending ? 'opacity-60' : ''}`}>
+        {open.map((s) => (
+          <button key={s.key} type="button" disabled={pending}
+                  onClick={() => move(s.key)}
+                  aria-current={s.key === deal.stage_key ? 'step' : undefined}
+                  className={`px-2.5 py-1 text-[12px] font-medium rounded-md transition-all duration-150 ${
+                    s.key === deal.stage_key
+                      ? 'bg-brand-600 text-white shadow-sm'
+                      : 'text-ink-500 hover:text-ink-900 hover:bg-surface'
+                  }`}>
+            {s.label}
+          </button>
+        ))}
+      </span>
+      {err && <span className="text-[11px] text-danger-500 font-medium">{err}</span>}
+    </span>
   );
 }

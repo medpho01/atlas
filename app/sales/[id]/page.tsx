@@ -9,7 +9,8 @@ import {
 } from '@/lib/salesCrm';
 import { getAccount, getContacts, getMeetings } from '@/lib/lifecycle';
 import { Meetings, Contacts, Sizing } from '@/app/accounts/[id]/AccountBookClient';
-import { Composer, Tasks, Tags, Owner, CloseDeal, DealFields, Activity } from './DealClient';
+import { Composer, Tasks, Tags, Owner, CloseDeal, DealFields, Activity, StageControl,
+} from './DealClient';
 
 export const dynamic = 'force-dynamic';
 
@@ -130,9 +131,7 @@ export default async function DealPage({
             </div>
             <div className="flex flex-wrap items-center gap-2 mt-3">
               <span className="text-[11px] text-ink-500">Stage</span>
-              <span className="text-[12px] font-semibold px-3 py-1 rounded-md bg-brand-600 text-white">
-                {deal.stage_label ?? deal.stage_key}
-              </span>
+              <StageControl deal={deal} stages={stages} canEdit={canEdit} />
               <span className="text-[11px] text-ink-500">
                 {deal.days_in_stage} days in stage · {deal.stage_probability ?? 0}% probability
               </span>

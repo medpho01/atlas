@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { SCROLL_X, STICKY_HEAD } from '@/components/ui/stickyHead';
 import type { Deal } from '@/lib/salesCrm';
 
 /**
@@ -21,14 +22,14 @@ const inr = (v: string | null) => {
 const daysAgo = (iso: string) =>
   Math.round((Date.now() - new Date(`${iso}T00:00:00Z`).getTime()) / 86400000);
 
-const th = 'text-left text-[10px] uppercase tracking-wide text-ink-500 font-semibold px-3 py-2.5 whitespace-nowrap';
+const th = `text-left text-[10px] uppercase tracking-wide text-ink-500 font-semibold px-3 py-2.5 whitespace-nowrap ${STICKY_HEAD}`;
 const td = 'px-3 py-2.5 align-top';
 
 export function DealTable({ deals }: { deals: Deal[] }) {
   if (deals.length === 0) return null;
 
   return (
-    <div className="rounded-xl border border-ink-200 bg-surface overflow-x-auto">
+    <div className={`rounded-xl border border-ink-200 bg-surface ${SCROLL_X}`}>
       <table className="w-full min-w-[1440px] text-[13px]">
         <thead>
           <tr className="border-b border-ink-200">

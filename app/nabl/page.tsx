@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { requireView } from '@/lib/guard';
 import { RoleBlocked } from '@/components/RoleBlocked';
 import { PageHeader } from '@/components/ui/PageHeader';
+import { SCROLL_X, STICKY_HEAD } from '@/components/ui/stickyHead';
 import { ChipButton } from '@/components/ui/Toggle';
 import { InfoTip } from '@/components/ui/InfoTip';
 import { EntitySearch } from '@/components/ui/EntitySearch';
@@ -136,19 +137,19 @@ export default async function NablPage({
         ))}
       </div>
 
-      <div className="rounded-xl border border-ink-200 bg-surface overflow-x-auto">
+      <div className={`rounded-xl border border-ink-200 bg-surface ${SCROLL_X}`}>
         <table className="w-full min-w-[1240px] text-[13px]">
           <thead>
             <tr className="border-b border-ink-200">
               {near && (
-                <th className="text-right text-[10px] uppercase tracking-wide text-ink-500 font-semibold px-3 py-2.5">Distance</th>
+                <th className={`text-right text-[10px] uppercase tracking-wide text-ink-500 font-semibold px-3 py-2.5 ${STICKY_HEAD}`}>Distance</th>
               )}
-              <th className="text-left text-[10px] uppercase tracking-wide text-ink-500 font-semibold px-4 py-2.5">Centre</th>
-              <th className="text-left text-[10px] uppercase tracking-wide text-ink-500 font-semibold px-3 py-2.5">Discipline</th>
-              <th className="text-left text-[10px] uppercase tracking-wide text-ink-500 font-semibold px-3 py-2.5">Where</th>
-              <th className="text-left text-[10px] uppercase tracking-wide text-ink-500 font-semibold px-3 py-2.5">Contact</th>
-              <th className="text-left text-[10px] uppercase tracking-wide text-ink-500 font-semibold px-3 py-2.5">Certificate</th>
-              <th className="text-left text-[10px] uppercase tracking-wide text-ink-500 font-semibold px-4 py-2.5">On our network</th>
+              <th className={`text-left text-[10px] uppercase tracking-wide text-ink-500 font-semibold px-4 py-2.5 ${STICKY_HEAD}`}>Centre</th>
+              <th className={`text-left text-[10px] uppercase tracking-wide text-ink-500 font-semibold px-3 py-2.5 ${STICKY_HEAD}`}>Discipline</th>
+              <th className={`text-left text-[10px] uppercase tracking-wide text-ink-500 font-semibold px-3 py-2.5 ${STICKY_HEAD}`}>Where</th>
+              <th className={`text-left text-[10px] uppercase tracking-wide text-ink-500 font-semibold px-3 py-2.5 ${STICKY_HEAD}`}>Contact</th>
+              <th className={`text-left text-[10px] uppercase tracking-wide text-ink-500 font-semibold px-3 py-2.5 ${STICKY_HEAD}`}>Certificate</th>
+              <th className={`text-left text-[10px] uppercase tracking-wide text-ink-500 font-semibold px-4 py-2.5 ${STICKY_HEAD}`}>On our network</th>
             </tr>
           </thead>
           <tbody>

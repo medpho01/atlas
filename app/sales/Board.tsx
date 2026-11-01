@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useState, useTransition } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { moveDeal } from './actions';
+import { SCROLL_X, STICKY_HEAD } from '@/components/ui/stickyHead';
 import type { Deal, Stage } from '@/lib/salesCrm';
 
 const inr = (v: string | null) => {
@@ -36,7 +37,7 @@ export function Board({
   canEdit: boolean;
 }) {
   return (
-    <div className="overflow-x-auto pb-4">
+    <div className={`${SCROLL_X} pb-4`}>
       <div className="flex gap-3 min-w-[1100px]">
         {stages.map((st) => {
           const inStage = deals.filter((d) => d.stage_key === st.key);
@@ -45,7 +46,11 @@ export function Board({
             : st.outcome === 'lost' ? 'border-danger-500' : 'border-brand-600';
           return (
             <div key={st.key} className="flex-1 min-w-[218px]">
-              <div className={`flex items-center gap-2 pb-2 border-b-2 ${bar}`}>
+              {/* The stage name is the only thing telling you which column
+                  you are reading, and a board this tall loses it within one
+                  scroll. pt-2 and the background so cards pass behind it
+                  rather than through it. */}
+              <div className={`flex items-center gap-2 pt-2 pb-2 border-b-2 ${bar} ${STICKY_HEAD}`}>
                 <span className="text-[12px] font-bold text-ink-900">{st.label}</span>
                 <span className="text-[11px] font-semibold text-ink-500">{inStage.length}</span>
                 <span className="ml-auto text-[11px] text-ink-500 num">

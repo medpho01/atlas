@@ -3,6 +3,7 @@ import { requireView } from '@/lib/guard';
 import { canManage } from '@/lib/access';
 import { RoleBlocked } from '@/components/RoleBlocked';
 import { PageHeader } from '@/components/ui/PageHeader';
+import { SCROLL_X, STICKY_HEAD } from '@/components/ui/stickyHead';
 import { AccountsTabs } from '@/components/ui/AccountsTabs';
 import { ChipButton } from '@/components/ui/Toggle';
 import { InfoTip } from '@/components/ui/InfoTip';
@@ -176,17 +177,17 @@ export default async function BookPage({
         </div>
       </div>
 
-      <div className="rounded-xl border border-ink-200 bg-surface overflow-x-auto">
+      <div className={`rounded-xl border border-ink-200 bg-surface ${SCROLL_X}`}>
         <table className="w-full min-w-[1040px] text-[13px]">
           <thead>
             <tr className="border-b border-ink-200">
-              <th className="text-left text-[10px] uppercase tracking-wide text-ink-500 font-semibold px-4 py-2.5">Account</th>
-              <th className="text-left text-[10px] uppercase tracking-wide text-ink-500 font-semibold px-3 py-2.5">Stage</th>
-              <th className="text-right text-[10px] uppercase tracking-wide text-ink-500 font-semibold px-3 py-2.5">OPD book</th>
-              <th className="text-right text-[10px] uppercase tracking-wide text-ink-500 font-semibold px-3 py-2.5">Our share</th>
-              <th className="text-left text-[10px] uppercase tracking-wide text-ink-500 font-semibold px-3 py-2.5">Owner</th>
-              <th className="text-left text-[10px] uppercase tracking-wide text-ink-500 font-semibold px-3 py-2.5">Last met</th>
-              <th className="text-left text-[10px] uppercase tracking-wide text-ink-500 font-semibold px-4 py-2.5">Next due</th>
+              <th className={`text-left text-[10px] uppercase tracking-wide text-ink-500 font-semibold px-4 py-2.5 ${STICKY_HEAD}`}>Account</th>
+              <th className={`text-left text-[10px] uppercase tracking-wide text-ink-500 font-semibold px-3 py-2.5 ${STICKY_HEAD}`}>Stage</th>
+              <th className={`text-right text-[10px] uppercase tracking-wide text-ink-500 font-semibold px-3 py-2.5 ${STICKY_HEAD}`}>OPD book</th>
+              <th className={`text-right text-[10px] uppercase tracking-wide text-ink-500 font-semibold px-3 py-2.5 ${STICKY_HEAD}`}>Our share</th>
+              <th className={`text-left text-[10px] uppercase tracking-wide text-ink-500 font-semibold px-3 py-2.5 ${STICKY_HEAD}`}>Owner</th>
+              <th className={`text-left text-[10px] uppercase tracking-wide text-ink-500 font-semibold px-3 py-2.5 ${STICKY_HEAD}`}>Last met</th>
+              <th className={`text-left text-[10px] uppercase tracking-wide text-ink-500 font-semibold px-4 py-2.5 ${STICKY_HEAD}`}>Next due</th>
             </tr>
           </thead>
           <tbody>
