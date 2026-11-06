@@ -217,7 +217,7 @@ UNION ALL
 SELECT 'dental providers by speciality, all time',
        count(DISTINCT ps."A")::text
   FROM src."_ProviderToSpeciality" ps JOIN src."Speciality" s ON s.id = ps."B"
- WHERE btrim(s.name) ILIKE 'dentist'
+ WHERE s.name ILIKE '%dent%'
 UNION ALL
 SELECT 'providers under the Dentist type, all time',
        count(*)::text
@@ -247,9 +247,15 @@ FROM atlas.wellness_manual GROUP BY 1 ORDER BY 2 DESC;
 
 -- ===========================================================================
 -- 7. VISION NETWORK
---    Two routes into it: the Optometrist/Optician provider types, and
---    Ophthalmologist held as a speciality by a doctor. Both counted, kept
---    apart, because they are different kinds of supply.
+--    Two routes into it: the Optometrist/Optician provider types, and eye
+--    care held as a speciality by a doctor. Both counted, kept apart,
+--    because they are different kinds of supply.
+--
+--    The speciality is matched on a pattern, not a literal. The Speciality
+--    master has been renamed at least once — 'Ophthalmologist' became
+--    'Ophthalmology', 'Dentist' became a Dentistry wording — and an exact
+--    match silently returned zero through the rename, which reads as "we
+--    onboarded nobody" rather than "the query missed them".
 -- ===========================================================================
 \echo ''
 \echo '############ 7. VISION NETWORK — created this month ############'
@@ -263,13 +269,13 @@ WHERE pt."typeName" IN ('Optometrist', 'Optician')
   AND p."createdAt" + interval '5:30' <  :'m_end'::date
 GROUP BY 1
 UNION ALL
-SELECT 'Ophthalmologist (speciality)', count(DISTINCT p.id),
+SELECT 'eye care (speciality)', count(DISTINCT p.id),
        count(DISTINCT p.id) FILTER (WHERE p."isVerified"),
        count(DISTINCT NULLIF(btrim(p.pincode), ''))
 FROM src_local."Provider" p
 JOIN src."_ProviderToSpeciality" ps ON ps."A" = p.id
 JOIN src."Speciality" s ON s.id = ps."B"
-WHERE btrim(s.name) ILIKE 'ophthalmologist'
+WHERE s.name ILIKE '%ophthalm%' OR s.name ILIKE '%optom%'
   AND p."createdAt" + interval '5:30' >= :'m_start'::date
   AND p."createdAt" + interval '5:30' <  :'m_end'::date;
 
