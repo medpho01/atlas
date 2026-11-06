@@ -51,10 +51,27 @@ CREATE INDEX ON lab_point (lab_id);
 
 -- ===========================================================================
 -- 1. JUST-IN-TIME NETWORK
---    A lab joins the JIT network the first time a request is actually placed
---    with it. Not when the row was created — a lab created in June that first
---    received work in October was onboarded in October for this purpose.
+--
+--    A lab is new to the network this month if either thing happened: its
+--    row was created, or a request reached it for the first time. The union,
+--    not the intersection.
+--
+--    Both routes are real onboarding and neither contains the other. A lab
+--    created in October that has not been given work yet is capacity added;
+--    a lab created in June that first received a request in October is a
+--    relationship that only started in October, and nothing about the June
+--    row says so. Taking only the first route misses 10 labs, only the
+--    second misses 53, and the intersection — which is what "created in
+--    October AND first order in October" literally asks for — misses 63.
+--
+--    The route column keeps the three apart, because they are not equally
+--    good news and a single total hides which kind of growth it was.
+--
 --    The placeholder lab is excluded: an order parked there has no lab yet.
+--
+--    Request-born means Request.convertedOrderId. Order.requestId looks like
+--    the better link and is NULL on all 90,356 orders in production, so it
+--    is not one.
 -- ===========================================================================
 DROP TABLE IF EXISTS jit_lab;
 CREATE TEMP TABLE jit_lab AS
@@ -64,12 +81,27 @@ WITH first_work AS (
   WHERE lab_id IS NOT NULL AND NOT on_placeholder
   GROUP BY 1
 )
-SELECT f.lab_id, f.first_order_at, f.orders_ever,
-       lp.lab_name, lp.city, lp.pincode, lp.active, lp.lat, lp.lon, lp.geo_source
-FROM first_work f
-JOIN lab_point lp ON lp.lab_id = f.lab_id
-WHERE f.first_order_at >= :'m_start'::date
-  AND f.first_order_at <  :'m_end'::date;
+SELECT lp.lab_id,
+       fw.first_order_at,
+       COALESCE(fw.orders_ever, 0) AS orders_ever,
+       lp.lab_name, lp.city, lp.pincode, lp.active, lp.lat, lp.lon, lp.geo_source,
+       lp.created_ist,
+       (lp.created_ist >= :'m_start'::date
+        AND lp.created_ist < :'m_end'::date) AS created_this_month,
+       (fw.first_order_at >= :'m_start'::date
+        AND fw.first_order_at < :'m_end'::date) AS first_work_this_month,
+       CASE
+         WHEN lp.created_ist >= :'m_start'::date AND lp.created_ist < :'m_end'::date
+          AND fw.first_order_at >= :'m_start'::date AND fw.first_order_at < :'m_end'::date
+           THEN 'created and first work'
+         WHEN lp.created_ist >= :'m_start'::date AND lp.created_ist < :'m_end'::date
+           THEN 'created, no work yet'
+         ELSE 'existing lab, first work'
+       END AS route
+FROM lab_point lp
+LEFT JOIN first_work fw ON fw.lab_id = lp.lab_id
+WHERE (lp.created_ist     >= :'m_start'::date AND lp.created_ist     < :'m_end'::date)
+   OR (fw.first_order_at  >= :'m_start'::date AND fw.first_order_at  < :'m_end'::date);
 
 DROP TABLE IF EXISTS jit_pin;
 CREATE TEMP TABLE jit_pin AS
@@ -84,12 +116,22 @@ WHERE j.lat IS NOT NULL;
 
 \echo ''
 \echo '############ 1. JIT NETWORK — labs first given request work this month ############'
-SELECT count(*)                                            AS labs_onboarded,
-       count(*) FILTER (WHERE active)                      AS still_active,
-       count(*) FILTER (WHERE geo_source = 'none')          AS cannot_be_placed,
-       sum(orders_ever)                                     AS orders_since,
-       (SELECT count(DISTINCT pincode) FROM jit_pin)        AS pincodes_within_10km
+SELECT count(*)                                           AS labs_added,
+       count(*) FILTER (WHERE created_this_month)         AS created_this_month,
+       count(*) FILTER (WHERE first_work_this_month)      AS first_work_this_month,
+       count(*) FILTER (WHERE active)                     AS still_active,
+       count(*) FILTER (WHERE geo_source = 'none')        AS cannot_be_placed,
+       sum(orders_ever)                                   AS orders_since,
+       (SELECT count(DISTINCT pincode) FROM jit_pin)      AS pincodes_within_10km
 FROM jit_lab;
+
+\echo '-- which route each lab came in by. The three are mutually exclusive. --'
+SELECT route,
+       count(*)                                  AS labs,
+       count(*) FILTER (WHERE active)            AS active,
+       sum(orders_ever)                          AS orders_ever,
+       count(*) FILTER (WHERE orders_ever = 0)   AS never_worked
+FROM jit_lab GROUP BY 1 ORDER BY 2 DESC;
 
 \echo '-- depth: how many pincodes each new lab opens up (10km) --'
 SELECT min(n) AS min, percentile_cont(0.5) WITHIN GROUP (ORDER BY n) AS median,
@@ -289,12 +331,29 @@ WITH months AS (
   SELECT generate_series(date_trunc('month', :'m_start'::date) - interval '11 months',
                          date_trunc('month', :'m_start'::date), interval '1 month')::date AS m
 ),
+fw AS (
+  SELECT lab_id, min(order_created_at) AS first_order_at
+  FROM analytics.v_request_order
+  WHERE lab_id IS NOT NULL AND NOT on_placeholder GROUP BY 1
+),
+-- First work on its own, because this is the series that moves. Creation
+-- volume is driven by bulk loads; a request actually reaching a lab for the
+-- first time is work the network team did.
+first_work AS (
+  SELECT date_trunc('month', first_order_at)::date AS m, count(*) AS n FROM fw GROUP BY 1
+),
+-- The union, month by month — the monthly form of track 1's headline. UNION
+-- dedupes within a month, so a lab created and first worked in the same month
+-- counts once. A lab created in June and first worked in October counts in
+-- both: those are two different additions to the network, and the June row
+-- does not tell you the October one happened. So this column deliberately
+-- does not sum to a distinct lab count over the year.
 jit AS (
-  SELECT date_trunc('month', first_order_at)::date AS m, count(*) AS n
-  FROM (SELECT lab_id, min(order_created_at) AS first_order_at
-        FROM analytics.v_request_order
-        WHERE lab_id IS NOT NULL AND NOT on_placeholder GROUP BY 1) f
-  GROUP BY 1
+  SELECT m, count(*) AS n FROM (
+    SELECT lab_id, date_trunc('month', created_ist)::date AS m FROM lab_point
+    UNION
+    SELECT lab_id, date_trunc('month', first_order_at)::date AS m FROM fw
+  ) u GROUP BY 1
 ),
 labs AS (
   SELECT date_trunc('month', created_ist)::date AS m, count(*) AS n
@@ -306,11 +365,13 @@ docs AS (
   WHERE pt."typeName" = 'Doctor' GROUP BY 1
 )
 SELECT to_char(months.m, 'Mon YYYY')  AS month,
-       COALESCE(jit.n, 0)             AS jit_labs_first_work,
+       COALESCE(jit.n, 0)             AS jit_labs_added,
        COALESCE(labs.n, 0)            AS labs_created,
+       COALESCE(first_work.n, 0)      AS labs_first_request_work,
        COALESCE(docs.n, 0)            AS doctors_created
 FROM months
-LEFT JOIN jit  ON jit.m  = months.m
-LEFT JOIN labs ON labs.m = months.m
-LEFT JOIN docs ON docs.m = months.m
+LEFT JOIN jit        ON jit.m        = months.m
+LEFT JOIN labs       ON labs.m       = months.m
+LEFT JOIN first_work ON first_work.m = months.m
+LEFT JOIN docs       ON docs.m       = months.m
 ORDER BY months.m;
