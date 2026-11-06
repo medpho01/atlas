@@ -94,8 +94,15 @@ SELECT lp.lab_id,
          WHEN lp.created_ist >= :'m_start'::date AND lp.created_ist < :'m_end'::date
           AND fw.first_order_at >= :'m_start'::date AND fw.first_order_at < :'m_end'::date
            THEN 'created and first work'
+         -- Not "no work yet": a lab created inside the month whose first
+         -- request arrived after it is working, just not within the window.
+         -- Reporting those as idle understated October's working count by
+         -- six labs and forty-six orders.
          WHEN lp.created_ist >= :'m_start'::date AND lp.created_ist < :'m_end'::date
-           THEN 'created, no work yet'
+          AND fw.first_order_at IS NOT NULL
+           THEN 'created, first work after the month'
+         WHEN lp.created_ist >= :'m_start'::date AND lp.created_ist < :'m_end'::date
+           THEN 'created, never worked'
          ELSE 'existing lab, first work'
        END AS route
 FROM lab_point lp
@@ -115,17 +122,18 @@ JOIN atlas.pincode_directory pd
 WHERE j.lat IS NOT NULL;
 
 \echo ''
-\echo '############ 1. JIT NETWORK — labs first given request work this month ############'
+\echo '############ 1. JIT NETWORK — labs added this month (created OR first request work) ############'
 SELECT count(*)                                           AS labs_added,
        count(*) FILTER (WHERE created_this_month)         AS created_this_month,
        count(*) FILTER (WHERE first_work_this_month)      AS first_work_this_month,
        count(*) FILTER (WHERE active)                     AS still_active,
        count(*) FILTER (WHERE geo_source = 'none')        AS cannot_be_placed,
-       sum(orders_ever)                                   AS orders_since,
+       sum(orders_ever)                                   AS orders_all_time,
+       count(*) FILTER (WHERE orders_ever > 0)            AS labs_that_worked,
        (SELECT count(DISTINCT pincode) FROM jit_pin)      AS pincodes_within_10km
 FROM jit_lab;
 
-\echo '-- which route each lab came in by. The three are mutually exclusive. --'
+\echo '-- which route each lab came in by. The routes are mutually exclusive. --'
 SELECT route,
        count(*)                                  AS labs,
        count(*) FILTER (WHERE active)            AS active,
