@@ -7,10 +7,18 @@
 --
 -- What counts as a contact. Four places hold one, and a lab is contactable if
 -- any of them is filled:
---   pocs              jsonb[] of named people — the real contact record
---   labCenterMobile   the centre's own number
---   labCenterEmail    where reports and orders are sent
---   labCenterEmailCCs secondary recipients
+--   pocs                     jsonb[] of named people — the real contact record
+--   labCommunicationMobile   the centre's own number
+--   labCommunicationEmail    where reports and orders are sent
+--   labCommunicationEmailCCs secondary recipients
+--
+-- Read the labCommunication* names, NOT labCenterEmail / labCenterMobile /
+-- labCenterEmailCCs. The source renamed those fields; src_local still carries
+-- the old columns because its tables are created once with CREATE TABLE IF
+-- NOT EXISTS ... (LIKE src.X) and never rebuilt, and the nightly refresh
+-- builds its column list from src, so the old ones are never written. They
+-- exist, they are NULL on every row, and reading them raises no error — a
+-- query against them simply reports the whole network as uncontactable.
 -- A poc row with a name but no phone and no email is NOT a contact: you cannot
 -- reach it. That distinction is counted on its own below, because it is the
 -- most common shape of a half-finished onboarding.
@@ -81,16 +89,16 @@ SELECT
   l."createdAt" + interval '5:30' AS created_ist,
   COALESCE(poc.poc_rows, 0)       AS poc_rows,
   COALESCE(poc.poc_reachable, 0)  AS poc_reachable,
-  NULLIF(btrim(l."labCenterMobile"), '') IS NOT NULL AS has_centre_mobile,
-  NULLIF(btrim(l."labCenterEmail"),  '') IS NOT NULL AS has_centre_email,
-  COALESCE(array_length(l."labCenterEmailCCs", 1), 0) > 0 AS has_email_ccs,
+  NULLIF(btrim(l."labCommunicationMobile"), '') IS NOT NULL AS has_centre_mobile,
+  NULLIF(btrim(l."labCommunicationEmail"),  '') IS NOT NULL AS has_centre_email,
+  COALESCE(array_length(l."labCommunicationEmailCCs", 1), 0) > 0 AS has_email_ccs,
   COALESCE(pkg.packages_mapped, 0) AS packages_mapped,
   COALESCE(tst.tests_mapped, 0)    AS tests_mapped,
   -- The two headline gaps.
   (COALESCE(poc.poc_reachable, 0) = 0
-     AND NULLIF(btrim(l."labCenterMobile"), '') IS NULL
-     AND NULLIF(btrim(l."labCenterEmail"),  '') IS NULL
-     AND COALESCE(array_length(l."labCenterEmailCCs", 1), 0) = 0) AS no_contact,
+     AND NULLIF(btrim(l."labCommunicationMobile"), '') IS NULL
+     AND NULLIF(btrim(l."labCommunicationEmail"),  '') IS NULL
+     AND COALESCE(array_length(l."labCommunicationEmailCCs", 1), 0) = 0) AS no_contact,
   (COALESCE(pkg.packages_mapped, 0) = 0) AS no_packages,
   (COALESCE(tst.tests_mapped, 0)    = 0) AS no_tests
 FROM src_local."Lab" l
