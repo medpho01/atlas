@@ -14,7 +14,7 @@ Reporting window: 1–31 October 2026.
 | Track | Figure | Confidence |
 |---|---|---|
 | 1. Just-in-time network | **88 labs added**, 41 of them working | Measured |
-| 2. Centre-visit network | **74 labs added**, radiology not demonstrable | Partly unknowable |
+| 2. Centre-visit network | **74 labs added**, 2 radiology | Measured; 58% of intake unclassified |
 | 3. Doctors | **21 onboarded** across 11 specialities | Measured, but unlocatable |
 | 4. Pharma network | PLACEHOLDER — to be filled | No data source |
 | 5. Dental network | PLACEHOLDER — to be filled | No data source |
@@ -110,10 +110,36 @@ available as a service", October's answer is effectively zero.
 
 58% of the month is unknowable because the `labFacilities` field is blank.
 
-UNVERIFIED: production's `labFacilities` blob mixes amenities with modalities
-(car parking and insurance tie-ups sit alongside BMD), and its key vocabulary
-differs from the reference list used. If production spells imaging keys
-differently, 2 is an undercount. This has not yet been checked.
+VERIFIED 6 Nov 2026: production's `labFacilities` uses exactly 18 keys and
+spells every imaging key the same way the query matched them — `XRay`, `USG`,
+`CT`, `MRI`, `Mammogram`, `TwoDEcho`, `BMD`, `TMT`, `EMG`. There is no
+differently-spelled imaging key. **The figure of 2 is not an undercount.**
+The other nine keys are amenities or non-imaging services (`ECG`, `PapSmear`,
+`EReportsAvailable`, `WheelchairAccess`, `CarParking`, `InsuranceTieUp`,
+`Ambulance`, `LiftElevator`, `ProcessOtherLabSamples`) and are correctly
+excluded from the radiology definition.
+
+### The estate this sits in
+
+1,271 labs carry a facilities record in total. Across all of them:
+
+| Modality | Labs declaring it |
+|---|---|
+| X-ray | 246 |
+| Ultrasound (USG) | 233 |
+| 2D Echo | 212 |
+| TMT | 212 |
+| CT | 108 |
+| MRI | 100 |
+| Mammogram | 90 |
+| Bone densitometry (BMD) | 64 |
+| EMG | 22 |
+
+(Labs overlap across modalities, so these do not sum to a lab count.)
+
+So a real radiology network exists — roughly 250 imaging centres. **October
+simply did not add to it.** That is the accurate framing: not "we have no
+radiology", but "radiology did not grow this month".
 
 Recommendation: either present it as "74 centre-visit labs added, imaging
 status unknown for 58%", or leave track 2 off until the field is backfilled.
@@ -206,5 +232,6 @@ preceding nine.
 Bengaluru, Ahmedabad, Gurugram, Noida and Pune in October has taken zero
 orders.
 
-**Do not claim:** centre-visit radiology growth (effectively zero, 58%
-unknowable), or doctor availability (20 of 21 unlocatable).
+**Do not claim:** centre-visit radiology growth — 2 centres, both bone
+densitometry only, against an existing estate of ~250 imaging centres. Nor
+doctor availability: 20 of 21 are unlocatable.
