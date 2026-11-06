@@ -135,11 +135,13 @@ excluded from the radiology definition.
 | Bone densitometry (BMD) | 64 |
 | EMG | 22 |
 
-(Labs overlap across modalities, so these do not sum to a lab count.)
+Labs overlap across modalities, so these do not sum. The distinct count is
+**271 imaging centres, 266 of them active** — a lab declaring any one of the
+nine modalities above.
 
-So a real radiology network exists — roughly 250 imaging centres. **October
-simply did not add to it.** That is the accurate framing: not "we have no
-radiology", but "radiology did not grow this month".
+So a real radiology network exists: **271 imaging centres**. **October added
+2, and both on bone densitometry alone.** That is the accurate framing — not
+"we have no radiology", but "radiology did not grow this month".
 
 Recommendation: either present it as "74 centre-visit labs added, imaging
 status unknown for 58%", or leave track 2 off until the field is backfilled.
@@ -233,5 +235,5 @@ Bengaluru, Ahmedabad, Gurugram, Noida and Pune in October has taken zero
 orders.
 
 **Do not claim:** centre-visit radiology growth — 2 centres, both bone
-densitometry only, against an existing estate of ~250 imaging centres. Nor
-doctor availability: 20 of 21 are unlocatable.
+densitometry only, against an existing estate of 271 imaging centres (266
+active). Nor doctor availability: 20 of 21 are unlocatable.
