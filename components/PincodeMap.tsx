@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Crosshair } from 'lucide-react';
 import { MapContainer, TileLayer, CircleMarker, Tooltip, useMap } from 'react-leaflet';
 import L from 'leaflet';
-import { tileUrlFor, TILE_ATTRIBUTION } from '@/lib/mapTiles';
+import { tileUrlFor, TILE_ATTRIBUTION, TILE_MAX_ZOOM } from '@/lib/mapTiles';
 
 type Point = {
   pincode: string;
@@ -157,7 +157,7 @@ export default function PincodeMap({
         scrollWheelZoom
         preferCanvas={true}
       >
-        <TileLayer attribution={TILE_ATTRIBUTION} url={tileUrl} />
+        <TileLayer attribution={TILE_ATTRIBUTION} url={tileUrl} maxZoom={TILE_MAX_ZOOM} />
         {points.map((p) => {
           const isHighlight = highlightPincode === p.pincode;
           const isInferred = p.geo_source === 'prefix3' || p.geo_source === 'prefix2';

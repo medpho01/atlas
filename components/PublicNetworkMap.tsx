@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo } from 'react';
 import { MapContainer, TileLayer, CircleMarker, Tooltip, ZoomControl, useMap } from 'react-leaflet';
-import { TILE_ATTRIBUTION, TILE_URL_LIGHT } from '@/lib/mapTiles';
+import { TILE_ATTRIBUTION, TILE_URL_LIGHT, TILE_MAX_ZOOM } from '@/lib/mapTiles';
 import L from 'leaflet';
 
 export type NetworkPoint = {
@@ -82,13 +82,14 @@ export function PublicNetworkMap({
         worldCopyJump={false}
         zoomControl={false}          // we render our own positioned bottom-right
       >
-        {/* CartoDB Positron — the cleanest light basemap, used by Airbnb / GitHub /
-            Vercel marketing pages. Labels in Latin script; muted tones let the
-            data markers be the focus. */}
+        {/* Esri Light Gray Canvas. Labels in Latin script; muted tones let the
+            data markers be the focus. No subdomains prop — Esri serves from a
+            single host, and leaving one set makes leaflet request {s}-prefixed
+            URLs that do not resolve. See lib/mapTiles.ts. */}
         <TileLayer
           attribution={TILE_ATTRIBUTION}
           url={TILE_URL_LIGHT}
-          subdomains="abcd"
+          maxZoom={TILE_MAX_ZOOM}
         />
         {visible.map((p) => {
           const isFocus = focusPincode?.pincode === p.pincode;
