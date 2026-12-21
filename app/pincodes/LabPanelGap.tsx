@@ -6,6 +6,9 @@ import { Building2, Download, Loader2, Play, Plug, Search, X } from 'lucide-reac
 import { Card, CardBody } from '@/components/ui/Card';
 import { KpiTile } from '@/components/KpiTile';
 import { runPanelGap } from './actions';
+// Mirrors MAX_PANEL_ROWS in lib/serviceabilityQueries.ts. Not imported from
+// there: that module reaches for the db pool, and this is a client component.
+const MAX_PANEL_ROWS = 25_000;
 
 type Lab = {
   lab_id: number; name: string; city: string | null; pincodes: number;
@@ -326,7 +329,8 @@ export function LabPanelGap({ labs }: { labs: Lab[] }) {
                 {n(rows.length)} pincode{rows.length === 1 ? '' : 's'}{' '}
                 {ranMode === 'include' ? 'this panel covers' : 'the panel misses'}
                 <span className="ml-2 text-[11px] font-normal text-ink-500">
-                  most-ordered first{rows.length >= 5000 ? ' · capped at 5,000' : ''}
+                  most-ordered first{rows.length >= MAX_PANEL_ROWS
+                    ? ` · capped at ${n(MAX_PANEL_ROWS)}` : ''}
                 </span>
               </div>
               <button type="button" onClick={download}
@@ -368,7 +372,9 @@ export function LabPanelGap({ labs }: { labs: Lab[] }) {
             </div>
             {rows.length > 300 && (
               <p className="text-[11px] text-ink-500 mt-3">
-                Showing the first 300 of {n(rows.length)}. The Excel has every row.
+                Showing the first 300 of {n(rows.length)}. The Excel has all{' '}
+                {n(rows.length)}{rows.length >= MAX_PANEL_ROWS
+                  ? ' — and that is the ceiling, so there may be more' : ''}.
               </p>
             )}
           </CardBody>

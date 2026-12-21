@@ -174,10 +174,25 @@ export type PanelSummary = {
  */
 export type PanelMode = 'include' | 'exclude';
 
+/**
+ * Row ceiling for the panel gap export.
+ *
+ * This is a safety valve, not a page size: the whole result is handed to the
+ * browser and written into the Excel in one go, so a cap that BINDS silently
+ * truncates the download. India has ~19,300 pincodes in total, so nothing the
+ * network can cover reaches this number — if it ever does, the count shown on
+ * screen says so rather than quietly shipping a short file.
+ *
+ * It was 5,000, which a one-lab exclusion clears easily: excluding a lab that
+ * covers 5,041 of ~14,000 pincodes leaves ~9,000, and the export arrived with
+ * 5,000 of them.
+ */
+export const MAX_PANEL_ROWS = 25_000;
+
 export async function getPanelGap(
   labIds: number[],
   mode: PanelMode = 'exclude',
-  limit = 5000,
+  limit = MAX_PANEL_ROWS,
 ) {
   const ids = Array.from(new Set(labIds.filter((n) => Number.isFinite(n)))).slice(0, 200);
   const empty: PanelSummary = {
