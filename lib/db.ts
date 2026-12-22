@@ -38,9 +38,43 @@ if (!URL) {
 
 const globalForPg = global as unknown as { pgPool?: Pool };
 
+/**
+ * Pool sizing.
+ *
+ * max was 10, which sounds generous until you count what one page asks for.
+ * The Overview fans out into nine parallel queries in a single Promise.all,
+ * and twenty-one pages are force-dynamic, so every navigation is real work
+ * against the analytics views. Two people loading the dashboard at once want
+ * more than ten connections between them, and pg queues the rest.
+ *
+ * Queuing is not the problem. Queuing with no deadline is: pool.query() waits
+ * for a free client forever by default, so a saturated pool does not fail, it
+ * hangs — the request sits there until something frees up, which is why a
+ * sign-in could appear dead and then suddenly succeed. connectionTimeoutMillis
+ * turns that into an error somebody can see and report.
+ *
+ * statement_timeout is the matching backstop on the other side: a query that
+ * has gone wrong releases its connection instead of holding one of the pool's
+ * slots until the process restarts. Thirty seconds is well past the slowest
+ * page and nowhere near forever. It does not touch the nightly refresh, which
+ * runs as psql in the atlas-refresh container and never borrows this pool.
+ */
 export const pool =
   globalForPg.pgPool ??
-  new Pool({ connectionString: URL, max: 10, idleTimeoutMillis: 30_000 });
+  new Pool({
+    connectionString: URL,
+    max: 20,
+    idleTimeoutMillis: 30_000,
+    connectionTimeoutMillis: 10_000,
+    statement_timeout: 30_000,
+  });
+
+// A pool error with no listener is an unhandled 'error' event, which takes the
+// whole Node process down — losing every in-flight request, not just the one
+// whose connection dropped.
+pool.on('error', (err) => {
+  console.error('[db] idle client error:', err.message);
+});
 
 if (process.env.NODE_ENV !== 'production') {
   globalForPg.pgPool = pool;
