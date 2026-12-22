@@ -43,11 +43,27 @@
 -- phase 4.6, which runs at 3 AM. So either wait for tonight, or run phase
 -- 4.6's chain by hand, in this order:
 --
---   docker compose exec -T atlas-db psql -U atlas -d atlas -c "
---     REFRESH MATERIALIZED VIEW analytics.mv_lab_pincode_home;
---     REFRESH MATERIALIZED VIEW analytics.mv_lab_pincode_served;
---     REFRESH MATERIALIZED VIEW analytics.mv_request_state;
---     SELECT atlas.refresh_request_quote();"
+--   docker compose exec -T atlas-db psql -U atlas -d atlas <<'SQL'
+--   REFRESH MATERIALIZED VIEW analytics.mv_lab_pincode_home;
+--   REFRESH MATERIALIZED VIEW analytics.mv_lab_pincode_served;
+--   REFRESH MATERIALIZED VIEW analytics.mv_request_state;
+--   SELECT atlas.refresh_request_quote();
+--   SQL
+--
+-- On stdin, not psql -c. psql -c runs a multi-statement string as ONE
+-- implicit transaction, which breaks this two ways. A failure in the last
+-- statement rolls back the three before it, so a refresh that printed
+-- REFRESH MATERIALIZED VIEW is undone. And it holds one transaction open
+-- across all four, which keeps a postgres_fdw snapshot open on the LabStack
+-- replica for the whole run — long enough for the standby to kill the
+-- connection with "terminating connection due to conflict with recovery"
+-- when WAL replay needs to remove rows that snapshot still sees. That
+-- arrives as FATAL, so it is not catchable, and refresh_request_quote()'s
+-- own WHEN OTHERS handler never gets a turn.
+--
+-- From stdin psql is in autocommit, so each statement is its own
+-- transaction: each remote snapshot lives only as long as the statement
+-- that needs it, and a failure at the end keeps the work before it.
 --
 -- The order is not cosmetic. mv_lab_pincode_home and mv_lab_pincode_served
 -- each consult the block table; mv_request_state reads mv_lab_pincode_home,
