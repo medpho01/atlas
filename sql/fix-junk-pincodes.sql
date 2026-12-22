@@ -35,8 +35,26 @@
 --
 -- Run against production:
 --   docker compose exec -T atlas-db psql -U atlas -d atlas -f - < sql/fix-junk-pincodes.sql
--- Then rebuild the view that reads it:
---   docker compose exec atlas-refresh /refresh-views.sh
+--
+-- THEN REBUILD. Writing the rows changes nothing on its own — the views hold
+-- their old contents until they are rebuilt, and refresh-views.sh does NOT
+-- rebuild these: its list stops at mv_public_network_* and the readiness
+-- views. The two that read lab_pincode_block are rebuilt in refresh-data.sh
+-- phase 4.6, which runs at 3 AM. So either wait for tonight, or run phase
+-- 4.6's chain by hand, in this order:
+--
+--   docker compose exec -T atlas-db psql -U atlas -d atlas -c "
+--     REFRESH MATERIALIZED VIEW analytics.mv_lab_pincode_home;
+--     REFRESH MATERIALIZED VIEW analytics.mv_lab_pincode_served;
+--     REFRESH MATERIALIZED VIEW analytics.mv_request_state;
+--     SELECT atlas.refresh_request_quote();"
+--
+-- The order is not cosmetic. mv_lab_pincode_home and mv_lab_pincode_served
+-- each consult the block table; mv_request_state reads mv_lab_pincode_home,
+-- and refresh_request_quote() reads mv_request_state. Rebuild one out of turn
+-- and it is built on the previous contents of the one below it.
+-- analytics.v_order_task reads mv_lab_pincode_home too but is a plain view,
+-- so it follows on its own.
 --
 -- To undo:
 --   DELETE FROM atlas.lab_pincode_block WHERE reason LIKE 'junk pincode%';
