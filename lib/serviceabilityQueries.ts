@@ -156,6 +156,8 @@ export type PanelGapRow = {
   pincode: string;
   city: string | null;
   state: string | null;
+  /** Where city/state came from: the network's own records, India Post, or a prefix guess. */
+  geo_source: 'network' | 'directory' | 'approx' | 'unknown';
   labs: string[];
   lab_count: number;
   orders_all_time: number | null;
@@ -270,21 +272,41 @@ export async function getPanelGap(
     `, [ids]),
 
     query<PanelGapRow>(`
-      WITH ${rowScope}
+      WITH
+      -- Last-resort geography. The first three digits of a pincode are its
+      -- sorting district, so the commonest city and state under that prefix
+      -- are the right ballpark even for a pincode the directory has never
+      -- heard of. Grouped once over ~19k rows into ~700 buckets rather than
+      -- probed per row, and flagged 'approx' so nobody reads a guess as a
+      -- fact.
+      prefix AS (
+        SELECT left(pincode, 3) AS p3,
+               mode() WITHIN GROUP (ORDER BY city)  AS city,
+               mode() WITHIN GROUP (ORDER BY state) AS state
+        FROM atlas.pincode_directory
+        GROUP BY 1
+      ),
+      ${rowScope}
       SELECT s.pincode,
-             pd.city, pd.state,
+             COALESCE(mc.city,  pd.city,  px.city)  AS city,
+             COALESCE(mc.state, pd.state, px.state) AS state,
+             CASE
+               WHEN mc.city IS NOT NULL OR mc.state IS NOT NULL THEN 'network'
+               WHEN pd.city IS NOT NULL                         THEN 'directory'
+               WHEN px.city IS NOT NULL                         THEN 'approx'
+               ELSE 'unknown'
+             END AS geo_source,
              ARRAY_REMOVE(ARRAY_AGG(DISTINCT l."labName" ORDER BY l."labName"), NULL) AS labs,
              COUNT(DISTINCT lph.lab_id)::int AS lab_count,
              MAX(ps.orders_all_time) AS orders_all_time
       FROM scope s
       JOIN analytics.mv_lab_pincode_home lph ON lph.pincode = s.pincode ${labFilter}
       JOIN src_local."Lab" l ON l.id = lph.lab_id
-      LEFT JOIN LATERAL (
-        SELECT MIN(city) AS city, MIN(state) AS state
-        FROM atlas.pincode_directory WHERE pincode = s.pincode
-      ) pd ON true
+      LEFT JOIN analytics.mv_pincode_city mc ON mc.pincode = s.pincode
+      LEFT JOIN atlas.pincode_directory    pd ON pd.pincode = s.pincode
+      LEFT JOIN prefix px ON px.p3 = left(s.pincode, 3)
       LEFT JOIN analytics.mv_pincode_summary ps ON ps.pincode = s.pincode
-      GROUP BY s.pincode, pd.city, pd.state
+      GROUP BY s.pincode, mc.city, mc.state, pd.city, pd.state, px.city, px.state
       -- Demand first, either way: the pincodes people actually order from are
       -- the ones worth reading, whether you are defending them or chasing them.
       ORDER BY MAX(ps.orders_all_time) DESC NULLS LAST, s.pincode

@@ -16,6 +16,7 @@ type Lab = {
 };
 type Row = {
   pincode: string; city: string | null; state: string | null;
+  geo_source?: 'network' | 'directory' | 'approx' | 'unknown';
   labs: string[]; lab_count: number; orders_all_time: number | null;
 };
 type Summary = {
@@ -88,6 +89,9 @@ export function LabPanelGap({ labs }: { labs: Lab[] }) {
       Pincode: r.pincode,
       City: r.city ?? '',
       State: r.state ?? '',
+      // Named so a reader knows which rows to trust. 'approx' is a guess from
+      // the pincode's first three digits — right region, possibly wrong city.
+      'Location from': r.geo_source ?? '',
       'Orders all time': r.orders_all_time ?? 0,
       [ranMode === 'include' ? 'Selected labs covering' : 'Other labs covering']: r.lab_count,
       Labs: r.labs.join('; '),
@@ -363,6 +367,11 @@ export function LabPanelGap({ labs }: { labs: Lab[] }) {
                       <td className="px-5 py-2 font-medium text-ink-900">{r.pincode}</td>
                       <td className="px-2 py-2 text-ink-700 text-xs">
                         {[r.city, r.state].filter(Boolean).join(', ') || '—'}
+                        {r.geo_source === 'approx' && (
+                          <span className="text-ink-400" title="Inferred from the pincode's first three digits">
+                            {' '}· approx
+                          </span>
+                        )}
                       </td>
                       <td className="px-2 py-2 text-right num text-ink-700">{n(r.orders_all_time)}</td>
                       <td className="px-2 py-2 text-right num text-ink-500">{r.lab_count}</td>
