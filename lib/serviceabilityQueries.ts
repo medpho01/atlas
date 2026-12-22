@@ -141,9 +141,13 @@ export async function checkServiceability(
  * collect for us, where do they leave us short, and who could fill it?"
  *
  * Coverage is the union of the selected labs' pincodes, not the intersection:
- * a pincode is served if any one of them reaches it. "Remaining" is every
- * pincode some *other* lab in the network reaches but the panel does not —
- * which is the actionable half, because each one names a lab to talk to.
+ * a pincode is served if any one of them reaches it.
+ *
+ * The two modes split the network in two along one line — is there a lab
+ * outside the panel that reaches this pincode? If yes it is in "others" and
+ * survives the panel leaving; if no it is panel-only and goes dark with them.
+ * So others + panel_only = network reach exactly, and a pincode the panel
+ * shares with someone else counts as the other lab's, not the panel's.
  *
  * Scoped to home collection, matching mv_lab_pincode_home, since that is what
  * a panel of collection partners is for.
@@ -158,19 +162,36 @@ export type PanelGapRow = {
 };
 
 export type PanelSummary = {
+  /** Union of the selected labs' pincodes. Overlaps with others_pincodes. */
   panel_pincodes: number;
   network_pincodes: number;
-  remaining_pincodes: number;
-  remaining_with_demand: number;
+  /** Reached by at least one lab OUTSIDE the panel. */
+  others_pincodes: number;
+  /** Reached by the panel and by nobody else. */
+  panel_only_pincodes: number;
+  others_with_demand: number;
+  panel_only_with_demand: number;
   /** Of the panel's own pincodes, how many have ever been ordered from. */
   panel_with_demand: number;
 };
 
 /**
- * Which side of the panel to report on.
- *   exclude — everything the rest of the network reaches that the panel does not
- *   include — what the panel itself reaches
- * Same sets either way; only which one is listed changes.
+ * Which side of the panel to report on. The two modes partition the network:
+ * every pincode some lab reaches is either still reachable without the panel,
+ * or reachable only through it.
+ *
+ *   exclude — what the REST of the network covers, the panel removed. A
+ *             pincode the panel shares with another lab stays in, because
+ *             that other lab still serves it. This is "what survives if we
+ *             drop these labs".
+ *   include — what ONLY the panel covers. The pincodes that would go dark.
+ *
+ * It did not always mean this. Exclude used to be a set difference — every
+ * pincode the panel touched was removed, shared or not — which answers "where
+ * is nobody but this panel" and reads as a much smaller list. Dropping
+ * BugSpeaks returned 5,912 of 10,953 pincodes that way, because its 5,041
+ * were taken out whole; the question being asked was what the other labs
+ * still cover, which leaves out only the ones it alone serves.
  */
 export type PanelMode = 'include' | 'exclude';
 
@@ -196,37 +217,53 @@ export async function getPanelGap(
 ) {
   const ids = Array.from(new Set(labIds.filter((n) => Number.isFinite(n)))).slice(0, 200);
   const empty: PanelSummary = {
-    panel_pincodes: 0, network_pincodes: 0, remaining_pincodes: 0,
-    remaining_with_demand: 0, panel_with_demand: 0,
+    panel_pincodes: 0, network_pincodes: 0, others_pincodes: 0,
+    panel_only_pincodes: 0, others_with_demand: 0, panel_only_with_demand: 0,
+    panel_with_demand: 0,
   };
   if (!ids.length) return { summary: empty, rows: [] as PanelGapRow[], mode };
 
-  // The row set is the only thing that differs: the panel's own pincodes, or
-  // everything else the network reaches. The labs named against each row follow
-  // suit — in include mode only the selected labs are worth naming, since they
-  // are the ones being asked about.
+  // Both modes are defined against the labs OUTSIDE the panel, which is the
+  // whole point: a pincode the panel shares with another lab is still served
+  // when the panel goes, so it belongs to "others" and not to the panel.
+  //
+  //   exclude → others          (what the rest of the network covers)
+  //   include → panel - others  (what only the panel covers)
+  //
+  // The labs named against each row follow the same split, or a gap list would
+  // name the very labs it is reporting the absence of.
   const rowScope = mode === 'include'
     ? `panel AS (SELECT DISTINCT pincode FROM analytics.mv_lab_pincode_home WHERE lab_id = ANY($1)),
-       scope AS (SELECT pincode FROM panel)`
-    : `panel AS (SELECT DISTINCT pincode FROM analytics.mv_lab_pincode_home WHERE lab_id = ANY($1)),
-       scope AS (SELECT DISTINCT pincode FROM analytics.mv_lab_pincode_home
-                 EXCEPT SELECT pincode FROM panel)`;
-  const labFilter = mode === 'include' ? 'AND lph.lab_id = ANY($1)' : '';
+       others AS (SELECT DISTINCT pincode FROM analytics.mv_lab_pincode_home WHERE lab_id <> ALL($1)),
+       scope AS (SELECT pincode FROM panel EXCEPT SELECT pincode FROM others)`
+    : `scope AS (SELECT DISTINCT pincode FROM analytics.mv_lab_pincode_home WHERE lab_id <> ALL($1))`;
+  const labFilter = mode === 'include'
+    ? 'AND lph.lab_id = ANY($1)'
+    : 'AND lph.lab_id <> ALL($1)';
 
   const [summary, rows] = await Promise.all([
     queryOne<PanelSummary>(`
       WITH panel AS (
         SELECT DISTINCT pincode FROM analytics.mv_lab_pincode_home WHERE lab_id = ANY($1)
       ),
+      others AS (
+        SELECT DISTINCT pincode FROM analytics.mv_lab_pincode_home WHERE lab_id <> ALL($1)
+      ),
       network AS (SELECT DISTINCT pincode FROM analytics.mv_lab_pincode_home),
-      remaining AS (SELECT pincode FROM network EXCEPT SELECT pincode FROM panel)
+      -- Panel-only. Not "network minus panel": a shared pincode survives the
+      -- panel leaving, so it is not the panel's to lose.
+      panel_only AS (SELECT pincode FROM panel EXCEPT SELECT pincode FROM others)
       SELECT
-        (SELECT COUNT(*) FROM panel)::int      AS panel_pincodes,
-        (SELECT COUNT(*) FROM network)::int    AS network_pincodes,
-        (SELECT COUNT(*) FROM remaining)::int  AS remaining_pincodes,
-        (SELECT COUNT(*) FROM remaining r
-           JOIN analytics.mv_pincode_summary ps ON ps.pincode = r.pincode
-          WHERE COALESCE(ps.orders_all_time, 0) > 0)::int AS remaining_with_demand,
+        (SELECT COUNT(*) FROM panel)::int       AS panel_pincodes,
+        (SELECT COUNT(*) FROM network)::int     AS network_pincodes,
+        (SELECT COUNT(*) FROM others)::int      AS others_pincodes,
+        (SELECT COUNT(*) FROM panel_only)::int  AS panel_only_pincodes,
+        (SELECT COUNT(*) FROM others o
+           JOIN analytics.mv_pincode_summary ps ON ps.pincode = o.pincode
+          WHERE COALESCE(ps.orders_all_time, 0) > 0)::int AS others_with_demand,
+        (SELECT COUNT(*) FROM panel_only po
+           JOIN analytics.mv_pincode_summary ps ON ps.pincode = po.pincode
+          WHERE COALESCE(ps.orders_all_time, 0) > 0)::int AS panel_only_with_demand,
         (SELECT COUNT(*) FROM panel p
            JOIN analytics.mv_pincode_summary ps ON ps.pincode = p.pincode
           WHERE COALESCE(ps.orders_all_time, 0) > 0)::int AS panel_with_demand

@@ -20,7 +20,8 @@ type Row = {
 };
 type Summary = {
   panel_pincodes: number; network_pincodes: number;
-  remaining_pincodes: number; remaining_with_demand: number;
+  others_pincodes: number; panel_only_pincodes: number;
+  others_with_demand: number; panel_only_with_demand: number;
   panel_with_demand: number;
 };
 type Mode = 'include' | 'exclude';
@@ -28,12 +29,19 @@ type Mode = 'include' | 'exclude';
 const n = (v: number | null | undefined) => (v ?? 0).toLocaleString('en-IN');
 
 /**
- * "We have these labs — what do they miss, and who fills it?"
+ * "We have these labs — what rests on them, and what does not?"
  *
  * Coverage is a union: a pincode counts as served if any selected lab reaches
- * it. What comes back is the opposite — every pincode the network reaches that
- * the panel does not — because that is the half somebody can act on, and each
- * row names the labs to call.
+ * it. The two modes then split the network on one question — can anyone
+ * outside the panel reach this pincode?
+ *
+ *   Exclusion → yes. What the rest of the network covers, so what survives if
+ *               these labs go. Shared pincodes stay, because another lab has
+ *               them.
+ *   Inclusion → no. Only the panel reaches these, so they are what would
+ *               actually be lost.
+ *
+ * The two never overlap and together they are the whole network reach.
  */
 export function LabPanelGap({ labs }: { labs: Lab[] }) {
   const [picked, setPicked] = useState<number[]>([]);
@@ -81,12 +89,12 @@ export function LabPanelGap({ labs }: { labs: Lab[] }) {
       City: r.city ?? '',
       State: r.state ?? '',
       'Orders all time': r.orders_all_time ?? 0,
-      [ranMode === 'include' ? 'Selected labs covering' : 'Labs covering']: r.lab_count,
+      [ranMode === 'include' ? 'Selected labs covering' : 'Other labs covering']: r.lab_count,
       Labs: r.labs.join('; '),
     }));
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(sheet),
-      ranMode === 'include' ? 'Covered by panel' : 'Not covered by panel');
+      ranMode === 'include' ? 'Only this panel' : 'Rest of network');
     XLSX.utils.book_append_sheet(
       wb,
       XLSX.utils.json_to_sheet(
@@ -96,7 +104,7 @@ export function LabPanelGap({ labs }: { labs: Lab[] }) {
       'Panel',
     );
     XLSX.writeFile(wb, ranMode === 'include'
-      ? 'atlas-lab-panel-coverage.xlsx' : 'atlas-lab-panel-gap.xlsx');
+      ? 'atlas-lab-panel-exclusive.xlsx' : 'atlas-lab-panel-rest-of-network.xlsx');
   };
 
   return (
@@ -108,8 +116,8 @@ export function LabPanelGap({ labs }: { labs: Lab[] }) {
             <p className="text-xs text-ink-500 mt-0.5 max-w-2xl">
               Coverage is the union — a pincode counts if any one of them reaches it.{' '}
               {mode === 'include'
-                ? 'Inclusion returns every pincode this panel serves.'
-                : 'Exclusion returns everything the rest of the network reaches that this panel does not.'}
+                ? 'Inclusion returns the pincodes only this panel reaches — what goes dark without it.'
+                : 'Exclusion returns everything the rest of the network covers once this panel is removed. A pincode another lab also serves stays in.'}
             </p>
           </div>
 
@@ -224,8 +232,8 @@ export function LabPanelGap({ labs }: { labs: Lab[] }) {
 
               <div className="flex rounded-md border border-ink-200 overflow-hidden mb-2">
                 {([
-                  { k: 'include' as Mode, label: 'Inclusion', hint: 'what these labs cover' },
-                  { k: 'exclude' as Mode, label: 'Exclusion', hint: 'what they leave to others' },
+                  { k: 'include' as Mode, label: 'Inclusion', hint: 'only these labs reach it' },
+                  { k: 'exclude' as Mode, label: 'Exclusion', hint: 'what the rest still covers' },
                 ]).map((m) => (
                   <button
                     key={m.k}
@@ -281,31 +289,30 @@ export function LabPanelGap({ labs }: { labs: Lab[] }) {
           {ranMode === 'include' ? (
             <>
               <KpiTile
-                label="Share of network"
-                value={summary.network_pincodes
-                  ? Math.round(100 * summary.panel_pincodes / summary.network_pincodes) + '%'
-                  : '—'}
-                sub="of everywhere the network reaches"
+                label="Only this panel"
+                value={n(summary.panel_only_pincodes)}
+                sub="no other lab reaches these"
+                tone="warn"
               />
               <KpiTile
-                label="Covered with demand"
-                value={n(summary.panel_with_demand)}
+                label="Only this panel, with demand"
+                value={n(summary.panel_only_with_demand)}
                 sub="orders already placed here"
-                tone="good"
+                tone="bad"
               />
             </>
           ) : (
             <>
               <KpiTile
-                label="Panel misses"
-                value={n(summary.remaining_pincodes)}
-                sub="reachable, not by this panel"
-                tone="warn"
+                label="Rest of network covers"
+                value={n(summary.others_pincodes)}
+                sub="still served without this panel"
+                tone="good"
               />
               <KpiTile
-                label="Missed with demand"
-                value={n(summary.remaining_with_demand)}
-                sub="orders already placed here"
+                label="Would go dark"
+                value={n(summary.panel_only_pincodes)}
+                sub="only this panel reaches these"
                 tone="bad"
               />
             </>
@@ -316,8 +323,8 @@ export function LabPanelGap({ labs }: { labs: Lab[] }) {
       {summary && (
         <p className="text-xs text-ink-500 -mt-1">
           {ranMode === 'include'
-            ? 'These are the pincodes the selected labs already reach — the coverage you would keep if the rest of the network went away.'
-            : 'The last tile is the one worth working: pincodes this panel misses where orders have actually been placed. The rest are reachable but untested.'}
+            ? 'Listed below: the pincodes nothing outside this panel reaches. Lose these labs and this is the coverage that goes with them.'
+            : 'Listed below: everywhere the rest of the network still collects once this panel is removed. The last tile is what it does not cover — the pincodes riding on this panel alone.'}
         </p>
       )}
 
@@ -327,7 +334,7 @@ export function LabPanelGap({ labs }: { labs: Lab[] }) {
             <div className="flex items-center justify-between mb-3">
               <div className="text-sm font-medium text-ink-900">
                 {n(rows.length)} pincode{rows.length === 1 ? '' : 's'}{' '}
-                {ranMode === 'include' ? 'this panel covers' : 'the panel misses'}
+                {ranMode === 'include' ? 'only this panel reaches' : 'the rest of the network covers'}
                 <span className="ml-2 text-[11px] font-normal text-ink-500">
                   most-ordered first{rows.length >= MAX_PANEL_ROWS
                     ? ` · capped at ${n(MAX_PANEL_ROWS)}` : ''}
