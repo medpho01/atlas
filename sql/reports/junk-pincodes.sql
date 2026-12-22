@@ -207,3 +207,47 @@ BEGIN
 END $o$;
 
 SELECT * FROM other_junk ORDER BY 1;
+
+-- ---------------------------------------------------------------------------
+-- 6. Did you mean?
+--
+-- Section 3 says a value is wrong. This says what it probably should be, which
+-- is the difference between a list someone can work and a list someone files.
+--
+-- For each junk pincode, the pincodes in the directory one digit away from it,
+-- with their cities. 253153 on RAPID DIAGNOSTICS - Rudrapur comes back as
+-- 263153 Udham Singh Nagar, which is Rudrapur: the lab's own pincode, off by
+-- one digit, and the city already on the lab record confirms it.
+--
+-- Six positions by ten digits is sixty candidates per pincode, matched against
+-- an indexed column, so it is cheap. These are suggestions: compare the city to
+-- the lab's own before changing anything, and prefer the ones with a single
+-- neighbour, where there is nothing to choose between. A junk pincode with no
+-- neighbour is not a worse typo, it just is not a one-digit one.
+-- ---------------------------------------------------------------------------
+WITH dir AS (
+  SELECT pincode, min(city) AS city, min(state) AS state
+  FROM atlas.pincode_directory GROUP BY 1
+),
+junk_pins AS (
+  SELECT pincode, string_agg(DISTINCT lab_name, '; ' ORDER BY lab_name) AS on_labs
+  FROM junk WHERE pincode ~ '^[0-9]{6}$' GROUP BY 1
+)
+SELECT j.pincode AS junk_pincode, n.neighbours, n.did_you_mean,
+       left(j.on_labs, 60) AS on_labs
+FROM junk_pins j
+CROSS JOIN LATERAL (
+  SELECT count(*) AS neighbours,
+         string_agg(t.txt, '  |  ') FILTER (WHERE t.rn <= 3) AS did_you_mean
+  FROM (
+    SELECT dir.pincode || ' ' || dir.city AS txt,
+           row_number() OVER (ORDER BY dir.pincode) AS rn
+    FROM generate_series(1, 6) AS pos
+    CROSS JOIN (SELECT unnest(ARRAY['0','1','2','3','4','5','6','7','8','9']) AS ch) d
+    JOIN dir ON dir.pincode = overlay(j.pincode placing d.ch from pos for 1)
+    WHERE dir.pincode <> j.pincode
+  ) t
+) n
+WHERE n.neighbours > 0
+ORDER BY n.neighbours, j.pincode
+LIMIT 60;
